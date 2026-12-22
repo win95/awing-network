@@ -62,6 +62,7 @@ export default function Page() {
         locale="vi"                 // "vi" | "en", mặc định "vi"
         apiBasePath="/api/data"     // mặc định "/api/data"
         assetBasePath=""            // mặc định "" (gốc site)
+        defaultMapViewMode="2d"     // "2d" Mercator (mặc định) | "3d" globe
         getTier={async () => "guest"}        // tùy chọn, xem mục Tier
         onLockedAction={(source) => openLeadForm(source)} // tùy chọn
       >
@@ -78,6 +79,12 @@ qua `useSearchParams` — host chỉ cần bọc `Suspense`.
 
 Link nội bộ module mặc định trỏ `/{locale}/network` (+ `/regions/{slug}`, `/embed`);
 host mount ở path khác thì truyền `basePath="/duong-dan-cua-host"`.
+
+Bản đồ có nút gạt **2D/3D**: 2D là Mercator như cũ, 3D là globe projection
+(MapLibre 5, cùng style/layer dữ liệu) kèm chip bay tới Việt Nam / Indonesia /
+Malaysia / Nhật Bản. URL `?map=3d` mở thẳng chế độ 3D để share link.
+Lưu ý: lớp dữ liệu (tô tỉnh, KPI, văn hóa/giao thông) hiện chỉ có Việt Nam —
+bay sang nước khác chỉ xem được bản đồ nền.
 
 ## BFF proxy (route handler 3 dòng)
 

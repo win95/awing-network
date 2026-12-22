@@ -1,0 +1,29 @@
+// Chế độ render bản đồ Radar: 2D Mercator (mặc định) / 3D globe (2026-12-22).
+// Cả hai dùng cùng MapLibre map + layer deck.gl, chỉ đổi projection.
+
+export type MapViewMode = "2d" | "3d";
+
+export interface CountryPreset {
+  code: string;
+  /** Khóa i18n nhãn quốc gia (dict module). */
+  labelKey: string;
+  longitude: number;
+  latitude: number;
+  /** Zoom khi bay tới ở chế độ 3D globe. */
+  zoom: number;
+}
+
+/** Preset bay tới quốc gia ở chế độ 3D — chỉ góc nhìn bản đồ, dữ liệu lớp phủ hiện chỉ có Việt Nam. */
+export const COUNTRY_PRESETS: CountryPreset[] = [
+  { code: "VN", labelKey: "data.radar.countryVN", longitude: 106.7, latitude: 14.5, zoom: 3.6 },
+  { code: "ID", labelKey: "data.radar.countryID", longitude: 118, latitude: -2.5, zoom: 3.4 },
+  { code: "MY", labelKey: "data.radar.countryMY", longitude: 102, latitude: 4.2, zoom: 4.4 },
+  { code: "JP", labelKey: "data.radar.countryJP", longitude: 138.25, latitude: 37.5, zoom: 4.2 },
+];
+
+/** Góc nhìn mở đầu khi bật 3D: thấy độ cong trái đất, tâm Đông Nam Á. */
+export const GLOBE_VIEW = {
+  longitude: 112,
+  latitude: 18,
+  zoom: 2,
+} as const;

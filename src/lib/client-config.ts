@@ -1,5 +1,8 @@
 // Cấu hình client của module Network — host cấp qua NetworkProvider (phương án D, 2026-12-13).
 import type { NetworkLocale } from "./i18n";
+import type { MapViewMode } from "./map-view";
+
+export type { MapViewMode } from "./map-view";
 
 export type DataTier = "guest" | "lead" | "account";
 
@@ -20,6 +23,8 @@ export interface NetworkConfig {
   authChangeEvent?: string;
   /** Đường dẫn mount trang Network phía host (mặc định `/${locale}/network`). */
   basePath?: string;
+  /** Chế độ render bản đồ mặc định: "2d" Mercator (mặc định) hoặc "3d" globe. */
+  defaultMapViewMode: MapViewMode;
 }
 
 export const DEFAULT_NETWORK_CONFIG: NetworkConfig = {
@@ -27,6 +32,7 @@ export const DEFAULT_NETWORK_CONFIG: NetworkConfig = {
   assetBasePath: "",
   locale: "vi",
   leadTokenStorageKey: "awing_lead_token",
+  defaultMapViewMode: "2d",
 };
 
 // Config module-level để data-api (hàm thuần, không hook) đọc được; NetworkProvider ghi đồng bộ lúc render.

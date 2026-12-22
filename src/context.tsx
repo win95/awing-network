@@ -13,7 +13,7 @@ import {
   type NetworkLocale,
 } from "./lib/i18n";
 
-export type { DataTier, NetworkConfig } from "./lib/client-config";
+export type { DataTier, MapViewMode, NetworkConfig } from "./lib/client-config";
 export type { NetworkLocale } from "./lib/i18n";
 
 export type NetworkConfigProps = Partial<NetworkConfig>;
@@ -28,7 +28,7 @@ export function NetworkProvider({
   // Callback host có thể tạo mới mỗi render: giữ bản mới nhất trong ref, config ổn định theo prop nguyên thủy.
   const callbacks = useRef(props);
   callbacks.current = props;
-  const { apiBasePath, assetBasePath, locale, leadTokenStorageKey, authChangeEvent, basePath } = props;
+  const { apiBasePath, assetBasePath, locale, leadTokenStorageKey, authChangeEvent, basePath, defaultMapViewMode } = props;
   const config = useMemo<NetworkConfig>(
     () => ({
       ...DEFAULT_NETWORK_CONFIG,
@@ -38,6 +38,7 @@ export function NetworkProvider({
       ...(leadTokenStorageKey !== undefined ? { leadTokenStorageKey } : {}),
       ...(authChangeEvent !== undefined ? { authChangeEvent } : {}),
       ...(basePath !== undefined ? { basePath } : {}),
+      ...(defaultMapViewMode !== undefined ? { defaultMapViewMode } : {}),
       getTier: props.getTier
         ? () => callbacks.current.getTier!()
         : undefined,
@@ -46,7 +47,7 @@ export function NetworkProvider({
         : undefined,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [apiBasePath, assetBasePath, locale, leadTokenStorageKey, authChangeEvent, basePath],
+    [apiBasePath, assetBasePath, locale, leadTokenStorageKey, authChangeEvent, basePath, defaultMapViewMode],
   );
   // Ghi đồng bộ trước khi con render/fetch để data-api đọc đúng apiBasePath/getTier.
   setNetworkClientConfig(config);

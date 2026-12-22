@@ -6,6 +6,8 @@
 // - ArcLayer: KHÔNG có (D2: arcs bỏ hẳn, không có dữ liệu OD thật).
 // Style nền: OpenFreeMap dark (https://tiles.openfreemap.org/styles/dark
 // — free, không key; đã verify JSON style v8 hợp lệ 2026-12-01).
+// 2D Mercator mặc định; nút gạt 3D đổi sang globe projection (MapLibre 5,
+// deck.gl overlay hỗ trợ sẵn) + chip preset quốc gia — dữ liệu lớp phủ vẫn VN.
 // Chỉ render phía client (dynamic import ssr:false ở trang). CSP đã mở
 // https://tiles.openfreemap.org (connect-src + img-src, next.config.ts).
 
@@ -43,6 +45,13 @@ import {
   TRANSPORT_TYPE_LABEL_KEYS,
 } from "./DataFilters";
 import { useLocale, useNetworkConfig } from "../context";
+import {
+  COUNTRY_PRESETS,
+  GLOBE_VIEW,
+  type CountryPreset,
+  type MapViewMode,
+} from "../lib/map-view";
+import type { NetworkDictKey } from "../lib/i18n";
 import { formatCompact, formatNumber } from "../lib/format";
 
 export const RADAR_MAP_STYLE = "https://tiles.openfreemap.org/styles/dark";
@@ -218,6 +227,9 @@ export default function RadarMap({
   onSelectCulture,
   onSelectTransport,
   labels,
+  viewMode: viewModeProp,
+  onViewModeChange,
+  showViewModeToggle = true,
 }: {
   provinces: ProvinceDatum[];
   /** Bong bóng tỉnh — /network tắt, trang tỉnh vẫn bật như cũ. */
@@ -237,17 +249,32 @@ export default function RadarMap({
   onSelectCulture?: (p: CulturePoint) => void;
   onSelectTransport?: (p: TransportPoint) => void;
   labels: { views: string; places: string };
+  /** Chế độ render điều khiển từ host; không cấp = tự quản (config defaultMapViewMode, URL ?map=3d). */
+  viewMode?: MapViewMode;
+  onViewModeChange?: (mode: MapViewMode) => void;
+  /** Hiện nút gạt 2D/3D trên bản đồ (mặc định hiện). */
+  showViewModeToggle?: boolean;
 }) {
   const { locale, t } = useLocale();
-  const { assetBasePath } = useNetworkConfig();
+  const { assetBasePath, defaultMapViewMode } = useNetworkConfig();
   const mapRef = useRef<MapRef>(null);
+  // 2D Mercator mặc định như cũ; ?map=3d trên URL mở thẳng globe để share link.
+  const [internalViewMode, setInternalViewMode] = useState<MapViewMode>(() => {
+    if (typeof window !== "undefined") {
+      const mapParam = new URLSearchParams(window.location.search).get("map");
+      if (mapParam === "3d" || mapParam === "2d") return mapParam;
+    }
+    return defaultMapViewMode;
+  });
+  const viewMode = viewModeProp ?? internalViewMode;
   const [viewState, setViewState] = useState<{
     longitude: number;
     latitude: number;
     zoom: number;
-  }>({ ...VIETNAM_VIEW });
+  }>(() => ({ ...(viewMode === "3d" ? GLOBE_VIEW : VIETNAM_VIEW) }));
   const [hover, setHover] = useState<RadarHover | null>(null);
   const [mapError, setMapError] = useState(false);
+  const [styleLoaded, setStyleLoaded] = useState(false);
   // Ranh giới tỉnh (GeoJSON tĩnh 131KB) — tải 1 lần, chỉ để tô màu;
   // số liệu vẫn từ API (provinces), không tọa độ thô nào đi qua BE.
   const [provincesGeo, setProvincesGeo] = useState<ProvinceCollection | null>(null);
@@ -567,14 +594,70 @@ export default function RadarMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flyToProvince]);
 
-  const resetView = useCallback(() => {
-    setViewState({ ...VIETNAM_VIEW });
+  // Đổi projection trên cùng map instance (MapLibre 5 globe / Mercator);
+  // setProjection chỉ gọi được sau khi style load. Layer deck.gl giữ nguyên.
+  useEffect(() => {
+    if (!styleLoaded || !mapRef.current) return;
+    mapRef.current
+      .getMap()
+      .setProjection({ type: viewMode === "3d" ? "globe" : "mercator" });
+  }, [styleLoaded, viewMode]);
+
+  const switchViewMode = useCallback(
+    (mode: MapViewMode) => {
+      if (mode === viewMode) return;
+      setInternalViewMode(mode);
+      onViewModeChange?.(mode);
+      // Ghi ?map=3d để share link; 2D là mặc định nên gỡ param.
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (mode === "3d") url.searchParams.set("map", "3d");
+        else url.searchParams.delete("map");
+        window.history.replaceState(null, "", url);
+      }
+      if (!mapRef.current) return;
+      if (mode === "3d") {
+        mapRef.current.flyTo({
+          center: [GLOBE_VIEW.longitude, GLOBE_VIEW.latitude],
+          zoom: GLOBE_VIEW.zoom,
+          pitch: 0,
+          bearing: 0,
+          duration: 1200,
+        });
+      } else {
+        mapRef.current.flyTo({
+          center: [VIETNAM_VIEW.longitude, VIETNAM_VIEW.latitude],
+          zoom: VIETNAM_VIEW.zoom,
+          pitch: 0,
+          bearing: 0,
+          duration: 1000,
+        });
+      }
+    },
+    [viewMode, onViewModeChange],
+  );
+
+  const flyToCountry = useCallback((preset: CountryPreset) => {
     mapRef.current?.flyTo({
-      center: [VIETNAM_VIEW.longitude, VIETNAM_VIEW.latitude],
-      zoom: VIETNAM_VIEW.zoom,
-      duration: 800,
+      center: [preset.longitude, preset.latitude],
+      zoom: preset.zoom,
+      pitch: 0,
+      bearing: 0,
+      duration: 1400,
     });
   }, []);
+
+  const resetView = useCallback(() => {
+    const target = viewMode === "3d" ? GLOBE_VIEW : VIETNAM_VIEW;
+    setViewState({ ...target });
+    mapRef.current?.flyTo({
+      center: [target.longitude, target.latitude],
+      zoom: target.zoom,
+      pitch: 0,
+      bearing: 0,
+      duration: 800,
+    });
+  }, [viewMode]);
 
   return (
     <div className="absolute inset-0">
@@ -584,12 +667,56 @@ export default function RadarMap({
         mapStyle={RADAR_MAP_STYLE}
         {...viewState}
         onMove={(e) => setViewState(e.viewState)}
+        onLoad={() => setStyleLoaded(true)}
         onError={() => setMapError(true)}
         style={{ width: "100%", height: "100%" }}
       >
         <DeckOverlay layers={layers} />
         <NavigationControl position="bottom-right" showCompass={false} />
       </Map>
+      {showViewModeToggle ? (
+        <div
+          className="absolute right-2 top-2 z-10 flex overflow-hidden rounded-md border border-neutral-700 bg-[#141414]/90 shadow"
+          role="group"
+          aria-label={t("data.radar.viewMode")}
+          data-testid="map-view-mode-toggle"
+        >
+          {(["2d", "3d"] as MapViewMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => switchViewMode(mode)}
+              aria-pressed={viewMode === mode}
+              data-view-mode={mode}
+              className={`px-2.5 py-1 text-xs font-medium ${
+                viewMode === mode
+                  ? "bg-neutral-100 text-neutral-900"
+                  : "text-neutral-300 hover:bg-neutral-800"
+              }`}
+            >
+              {t(mode === "3d" ? "data.radar.view3d" : "data.radar.view2d")}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {viewMode === "3d" ? (
+        <div
+          className="absolute left-2 top-2 z-10 flex flex-wrap gap-1"
+          data-testid="map-country-presets"
+        >
+          {COUNTRY_PRESETS.map((preset) => (
+            <button
+              key={preset.code}
+              type="button"
+              onClick={() => flyToCountry(preset)}
+              data-country={preset.code}
+              className="rounded-full border border-neutral-700 bg-[#141414]/90 px-2.5 py-1 text-xs font-medium text-neutral-200 shadow hover:bg-neutral-800"
+            >
+              {t(preset.labelKey as NetworkDictKey)}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <button
         type="button"
         onClick={resetView}
