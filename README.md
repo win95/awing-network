@@ -38,12 +38,19 @@ const nextConfig = {
 
 ## Asset tĩnh
 
-Copy 2 asset trong package (`assets/`) vào `public/` của host, giữ cấu trúc:
+Copy 3 asset trong package (`assets/`) vào `public/` của host, giữ cấu trúc:
 
 ```
 public/data/vietnam-provinces.json
+public/data/highlight-countries.json
 public/transport-icons.svg
 ```
+
+`highlight-countries.json`: polygon 4 nước nổi bật (Việt Nam, Indonesia,
+Malaysia, Nhật Bản) trích từ Natural Earth 1:110m Admin 0 Countries
+(public domain, https://www.naturalearthdata.com/about/terms-of-use/),
+tọa độ làm tròn 3 chữ số thập phân. Chỉ là lớp highlight thị giác —
+dữ liệu lớp phủ thật hiện chỉ có Việt Nam.
 
 Muốn để dưới tiền tố riêng (vd `public/awing-network/data/...` +
 `public/awing-network/transport-icons.svg`) thì truyền `assetBasePath="/awing-network"`.
@@ -80,9 +87,12 @@ qua `useSearchParams` — host chỉ cần bọc `Suspense`.
 Link nội bộ module mặc định trỏ `/{locale}/network` (+ `/regions/{slug}`, `/embed`);
 host mount ở path khác thì truyền `basePath="/duong-dan-cua-host"`.
 
-Bản đồ có nút gạt **2D/3D**: 2D là Mercator như cũ, 3D là globe projection
+Bản đồ có nút gạt **2D/3D**: 2D là Mercator, 3D là globe projection
 (MapLibre 5, cùng style/layer dữ liệu) kèm chip bay tới Việt Nam / Indonesia /
-Malaysia / Nhật Bản. URL `?map=3d` mở thẳng chế độ 3D để share link.
+Malaysia / Nhật Bản. Bốn nước này được highlight cam (fill + viền phát sáng +
+nhãn riêng) ở cả 2D/3D, nhãn quốc gia khác của basemap bị ẩn. Host đặt
+`defaultMapViewMode="3d"` để mở thẳng globe; URL `?map=2d|3d` ghi đè để
+share link.
 Lưu ý: lớp dữ liệu (tô tỉnh, KPI, văn hóa/giao thông) hiện chỉ có Việt Nam —
 bay sang nước khác chỉ xem được bản đồ nền.
 

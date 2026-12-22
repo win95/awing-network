@@ -22,7 +22,7 @@ import Map, {
   type MapRef,
 } from "react-map-gl/maplibre";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import { GeoJsonLayer, IconLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { GeoJsonLayer, IconLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import type { Layer, PickingInfo } from "@deck.gl/core";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { densityColor, densityCss } from "../lib/radar-scale";
@@ -80,7 +80,7 @@ export interface RadarHover {
   places: number;
   /** Dòng phụ thay cho dòng views/places (slug loại hình văn hóa/giao thông). */
   note?: string;
-  noteKind?: "culture" | "transport";
+  noteKind?: "culture" | "transport" | "country";
 }
 
 /** Màu marker điểm văn hóa — hổ phách, khác thang xanh lá tô tỉnh. */
@@ -204,6 +204,17 @@ interface ProvinceProperties {
 type ProvinceFeature = Feature<Geometry, ProvinceProperties>;
 type ProvinceCollection = FeatureCollection<Geometry, ProvinceProperties>;
 
+/** 4 nước nổi bật màu cam (VN/ID/MY/JP) — polygon Natural Earth 110m, public domain. */
+interface CountryProperties {
+  code: string;
+  name: string;
+}
+type CountryFeature = Feature<Geometry, CountryProperties>;
+type CountryCollection = FeatureCollection<Geometry, CountryProperties>;
+
+/** Cam nổi bật quốc gia — cùng họ SELECTION_COLOR, alpha thấp để lớp dữ liệu tỉnh vẫn đọc được. */
+export const COUNTRY_HIGHLIGHT_COLOR: [number, number, number] = [249, 115, 22];
+
 function DeckOverlay({ layers }: { layers: Layer[] }) {
   const overlay = useControl<MapboxOverlay>(
     () => new MapboxOverlay({ interleaved: false, layers: [] }),
@@ -278,6 +289,10 @@ export default function RadarMap({
   // Ranh giới tỉnh (GeoJSON tĩnh 131KB) — tải 1 lần, chỉ để tô màu;
   // số liệu vẫn từ API (provinces), không tọa độ thô nào đi qua BE.
   const [provincesGeo, setProvincesGeo] = useState<ProvinceCollection | null>(null);
+  const [countriesGeo, setCountriesGeo] = useState<CountryCollection | null>(null);
+  const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
+  // Nhịp phát sáng viền 4 nước ở 3D (0..1) — tắt khi reduced-motion.
+  const [glowPulse, setGlowPulse] = useState(0);
   useEffect(() => {
     let cancelled = false;
     fetch(`${assetBasePath}/data/vietnam-provinces.json`)
@@ -292,6 +307,31 @@ export default function RadarMap({
       cancelled = true;
     };
   }, [assetBasePath]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${assetBasePath}/data/highlight-countries.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!cancelled && j) setCountriesGeo(j as CountryCollection);
+      })
+      .catch(() => {
+        // Không tải được polygon 4 nước → lớp highlight tự ẩn.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetBasePath]);
+
+  useEffect(() => {
+    if (viewMode !== "3d") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const started = performance.now();
+    const timer = window.setInterval(() => {
+      setGlowPulse(0.5 + 0.5 * Math.sin((performance.now() - started) / 900));
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, [viewMode]);
 
   const maxViews = useMemo(
     () => maxOf(provinces.map((p) => p.views), 1),
@@ -400,8 +440,109 @@ export default function RadarMap({
     [],
   );
 
+  const handleCountryHover = useCallback(
+    (info: PickingInfo<CountryFeature>) => {
+      const f = info.object;
+      if (!f) {
+        setHoveredCountry(null);
+        setHover(null);
+        return;
+      }
+      setHoveredCountry(f.properties.code);
+      const preset = COUNTRY_PRESETS.find((c) => c.code === f.properties.code);
+      setHover({
+        x: info.x,
+        y: info.y,
+        label: preset ? t(preset.labelKey as NetworkDictKey) : f.properties.name,
+        views: 0,
+        places: 0,
+        note: t("data.radar.countryHighlight"),
+        noteKind: "country",
+      });
+    },
+    [t],
+  );
+
   const layers = useMemo(() => {
     const out: Layer[] = [];
+    // Lớp 4 nước nổi bật cam nằm DƯỚI tô tỉnh VN: viền phát sáng + fill
+    // bán trong suốt + nhãn tự vẽ (nhãn nước của basemap đã ẩn, xem effect
+    // style). Hover sáng hơn; click nước ngoài VN bay tới preset nước đó.
+    if (countriesGeo) {
+      const [cr, cg, cb] = COUNTRY_HIGHLIGHT_COLOR;
+      out.push(
+        new GeoJsonLayer<CountryProperties>({
+          id: "country-highlight-glow",
+          data: countriesGeo,
+          pickable: false,
+          filled: false,
+          stroked: true,
+          getLineColor: [cr, cg, cb, Math.round(45 + glowPulse * 65)],
+          getLineWidth: 3 + glowPulse * 2,
+          lineWidthUnits: "pixels",
+          updateTriggers: {
+            getLineColor: [glowPulse],
+            getLineWidth: [glowPulse],
+          },
+        }),
+        new GeoJsonLayer<CountryProperties>({
+          id: "country-highlight",
+          data: countriesGeo,
+          pickable: true,
+          filled: true,
+          stroked: true,
+          getFillColor: (f) =>
+            f.properties.code === hoveredCountry
+              ? [cr, cg, cb, 120]
+              : [cr, cg, cb, 58],
+          getLineColor: [cr, cg, cb, 235],
+          getLineWidth: 1.6,
+          lineWidthUnits: "pixels",
+          updateTriggers: { getFillColor: [hoveredCountry] },
+          onHover: handleCountryHover,
+          onClick: (info) => {
+            const code = info.object?.properties.code;
+            const preset = COUNTRY_PRESETS.find((c) => c.code === code);
+            if (preset && code !== "VN") {
+              mapRef.current?.flyTo({
+                center: [preset.longitude, preset.latitude],
+                zoom: preset.zoom,
+                pitch: 0,
+                bearing: 0,
+                duration: 1400,
+              });
+            }
+          },
+        }),
+      );
+      if (viewState.zoom < 6.5) {
+        const labels = COUNTRY_PRESETS.map((preset) => ({
+          preset,
+          text: t(preset.labelKey as NetworkDictKey),
+        }));
+        out.push(
+          new TextLayer({
+            id: "country-highlight-labels",
+            data: labels,
+            pickable: false,
+            billboard: true,
+            characterSet: Array.from(
+              new Set(labels.map((l) => l.text).join("")),
+            ),
+            getPosition: (d) => [d.preset.longitude, d.preset.latitude],
+            getText: (d) => d.text,
+            getSize: 13,
+            sizeUnits: "pixels",
+            getColor: [255, 186, 110, 255],
+            fontWeight: 700,
+            outlineWidth: 3,
+            outlineColor: [10, 10, 10, 220],
+            fontSettings: { sdf: true },
+            updateTriggers: { getText: [locale] },
+          }),
+        );
+      }
+    }
     if (provincesGeo) {
       out.push(
         new GeoJsonLayer<ProvinceProperties>({
@@ -556,6 +697,13 @@ export default function RadarMap({
     }
     return out;
   }, [
+    countriesGeo,
+    hoveredCountry,
+    glowPulse,
+    viewState.zoom,
+    locale,
+    t,
+    handleCountryHover,
     provinces,
     showProvinceBubbles,
     provincesGeo,
@@ -598,9 +746,37 @@ export default function RadarMap({
   // setProjection chỉ gọi được sau khi style load. Layer deck.gl giữ nguyên.
   useEffect(() => {
     if (!styleLoaded || !mapRef.current) return;
-    mapRef.current
-      .getMap()
-      .setProjection({ type: viewMode === "3d" ? "globe" : "mercator" });
+    const map = mapRef.current.getMap();
+    map.setProjection({ type: viewMode === "3d" ? "globe" : "mercator" });
+    // Ẩn nhãn quốc gia/bang của basemap (đỡ vướng) — tên 4 nước nổi bật do
+    // TextLayer tự vẽ; nhãn tỉnh/thành trong VN giữ nguyên cho zoom gần.
+    for (const layer of map.getStyle().layers ?? []) {
+      if (
+        layer.type === "symbol" &&
+        /(country|state)/i.test(layer.id) &&
+        map.getLayoutProperty(layer.id, "visibility") !== "none"
+      ) {
+        map.setLayoutProperty(layer.id, "visibility", "none");
+      }
+    }
+    // Khí quyển/sky cho globe: viền chân trời ám cam khớp highlight 4 nước.
+    try {
+      map.setSky(
+        viewMode === "3d"
+          ? {
+              "sky-color": "#0b1026",
+              "horizon-color": "#7c2d12",
+              "fog-color": "#111827",
+              "sky-horizon-blend": 0.6,
+              "horizon-fog-blend": 0.7,
+              "fog-ground-blend": 0.6,
+              "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 0.4, 8, 0],
+            }
+          : { "atmosphere-blend": 0 },
+      );
+    } catch {
+      // Style không hỗ trợ sky → globe vẫn chạy, chỉ thiếu hiệu ứng khí quyển.
+    }
   }, [styleLoaded, viewMode]);
 
   const switchViewMode = useCallback(
@@ -608,16 +784,16 @@ export default function RadarMap({
       if (mode === viewMode) return;
       setInternalViewMode(mode);
       onViewModeChange?.(mode);
-      // Ghi ?map=3d để share link; 2D là mặc định nên gỡ param.
+      // Ghi ?map=2d|3d để share link đúng chế độ bất kể mặc định của host.
       if (typeof window !== "undefined") {
         const url = new URL(window.location.href);
-        if (mode === "3d") url.searchParams.set("map", "3d");
-        else url.searchParams.delete("map");
+        url.searchParams.set("map", mode);
         window.history.replaceState(null, "", url);
       }
       if (!mapRef.current) return;
+      const fly = () => {
       if (mode === "3d") {
-        mapRef.current.flyTo({
+        mapRef.current?.flyTo({
           center: [GLOBE_VIEW.longitude, GLOBE_VIEW.latitude],
           zoom: GLOBE_VIEW.zoom,
           pitch: 0,
@@ -625,7 +801,7 @@ export default function RadarMap({
           duration: 1200,
         });
       } else {
-        mapRef.current.flyTo({
+        mapRef.current?.flyTo({
           center: [VIETNAM_VIEW.longitude, VIETNAM_VIEW.latitude],
           zoom: VIETNAM_VIEW.zoom,
           pitch: 0,
@@ -633,6 +809,8 @@ export default function RadarMap({
           duration: 1000,
         });
       }
+      };
+      window.setTimeout(fly, 60);
     },
     [viewMode, onViewModeChange],
   );
@@ -660,13 +838,24 @@ export default function RadarMap({
   }, [viewMode]);
 
   return (
-    <div className="absolute inset-0">
+    <div
+      className="absolute inset-0"
+      style={
+        viewMode === "3d"
+          ? {
+              background:
+                "radial-gradient(ellipse at 50% 42%, #1e293b 0%, #0b1026 55%, #020617 100%)",
+            }
+          : undefined
+      }
+    >
       <Map
         ref={mapRef}
         mapLib={maplibregl}
         mapStyle={RADAR_MAP_STYLE}
         {...viewState}
         onMove={(e) => setViewState(e.viewState)}
+        cursor={hoveredCountry ? "pointer" : undefined}
         onLoad={() => setStyleLoaded(true)}
         onError={() => setMapError(true)}
         style={{ width: "100%", height: "100%" }}

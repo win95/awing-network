@@ -15,15 +15,15 @@ export interface CountryPreset {
 
 /** Preset bay tới quốc gia ở chế độ 3D — chỉ góc nhìn bản đồ, dữ liệu lớp phủ hiện chỉ có Việt Nam. */
 export const COUNTRY_PRESETS: CountryPreset[] = [
-  { code: "VN", labelKey: "data.radar.countryVN", longitude: 106.7, latitude: 14.5, zoom: 3.6 },
-  { code: "ID", labelKey: "data.radar.countryID", longitude: 118, latitude: -2.5, zoom: 3.4 },
-  { code: "MY", labelKey: "data.radar.countryMY", longitude: 102, latitude: 4.2, zoom: 4.4 },
-  { code: "JP", labelKey: "data.radar.countryJP", longitude: 138.25, latitude: 37.5, zoom: 4.2 },
+  { code: "VN", labelKey: "data.radar.countryVN", longitude: 106.7, latitude: 14.5, zoom: 3.9 },
+  { code: "ID", labelKey: "data.radar.countryID", longitude: 118, latitude: -2.5, zoom: 3.7 },
+  { code: "MY", labelKey: "data.radar.countryMY", longitude: 102, latitude: 4.2, zoom: 4.7 },
+  { code: "JP", labelKey: "data.radar.countryJP", longitude: 138.25, latitude: 37.5, zoom: 4.5 },
 ];
 
-/** Góc nhìn mở đầu khi bật 3D: thấy độ cong trái đất, tâm Đông Nam Á. */
+/** Góc nhìn mở đầu khi bật 3D: quả cầu chiếm ~3/4 khung, tâm Đông Nam Á thấy đủ VN/ID/MY/JP. */
 export const GLOBE_VIEW = {
-  longitude: 112,
-  latitude: 18,
-  zoom: 2,
+  longitude: 115,
+  latitude: 16,
+  zoom: 2.25,
 } as const;
