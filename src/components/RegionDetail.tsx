@@ -1,5 +1,5 @@
 // Trang tỉnh (T-NetworkRegion): /network/regions/{province} — bản đơn giản
-// (quyết định 4A 2026-12-02): KPI tỉnh + trend 30 ngày + top loại địa điểm
+// (quyết định 4A 2026-12-02): KPI tỉnh + trend 1 tháng lịch + top loại địa điểm
 // + map nhỏ, tái dùng RadarMap/TopRows của trang /network. Dữ liệu load
 // client-side qua BFF /api/data (no-store) như trang /network — shell
 // prerender không chứa số liệu theo tier. Tỉnh được giải quyết qua /v1/meta
@@ -156,7 +156,7 @@ export default function RegionDetail({ slug }: { slug: string }) {
   }, [authChangeEvent]);
 
   const { from, to } = useMemo(
-    () => filterQuery({ days: 30, region: "", venue_type: "", province: "", culture_type: "", transport_type: "" }),
+    () => filterQuery({ months: 1, region: "", venue_type: "", province: "", culture_type: "", transport_type: "" }),
     [],
   );
 
@@ -166,7 +166,7 @@ export default function RegionDetail({ slug }: { slug: string }) {
     (async () => {
       try {
         const [snap, meta] = await Promise.all([
-          fetchSnapshot(30),
+          fetchSnapshot({ from, to }),
           fetchMeta(locale),
         ]);
         if (cancelled) return;

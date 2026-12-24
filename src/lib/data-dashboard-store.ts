@@ -1,7 +1,7 @@
 // Store Zustand cho trang /data thống nhất (Radar).
 //
 // CHỈ trạng thái giao diện: lớp bản đồ, lựa chọn node, sidebar, panel chi
-// tiết. Trạng thái chia sẻ qua URL vẫn ở URL (view, days, region,
+// tiết. Trạng thái chia sẻ qua URL vẫn ở URL (view, months, region,
 // venue_type, province, explorer metric/by/chart) theo mẫu
 // cũ (DataFilters + router.replace) để share link được. Dữ liệu API
 // (snapshot/timeseries/breakdown/meta) ở state của DataDashboard,

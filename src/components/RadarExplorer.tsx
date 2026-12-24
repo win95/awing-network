@@ -137,7 +137,7 @@ export default function RadarExplorer({
             region: filters.region || undefined,
             province: filters.province || undefined,
             venue_type: filters.venue_type || undefined,
-            granularity: filters.days <= 30 ? "day" : filters.days <= 90 ? "week" : "month",
+            granularity: filters.months <= 1 ? "day" : filters.months <= 3 ? "week" : "month",
           });
           if (!cancelled) {
             setTrend(ts);

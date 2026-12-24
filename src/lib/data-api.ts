@@ -20,11 +20,11 @@ import { nowMs } from "./format";
 export type { DataTier } from "./client-config";
 export { ApiError } from "./errors";
 
-/** Tầng tối đa /v1 cho phép dùng (guest 30d, lead 90d, account 365d). */
-export const TIER_MAX_DAYS: Record<DataTier, number> = {
-  guest: 30,
-  lead: 90,
-  account: 365,
+/** Kỳ lịch tối đa /v1 cho phép (tháng): guest 3, lead/account 12. */
+export const TIER_MAX_MONTHS: Record<DataTier, number> = {
+  guest: 3,
+  lead: 12,
+  account: 12,
 };
 
 export interface DataAsOf {
@@ -36,7 +36,6 @@ export interface DataAsOf {
 
 export interface SnapshotResponse {
   asOf: DataAsOf;
-  window_days: number;
   from: string;
   to: string;
   /** Lượt xem — mở cho mọi tầng từ 2026-12-07. */
@@ -44,7 +43,7 @@ export interface SnapshotResponse {
   /** Địa điểm đã tạo tới cuối kỳ (mục 3 bảng chuẩn tran 2026-12-04). */
   places: number;
   places_prev: number | null;
-  /** Đối tác distinct toàn cửa sổ — null khi cửa sổ ≠ 30/90/365. */
+  /** Đối tác distinct toàn kỳ lịch — null khi BE không có số cho kỳ. */
   partners: number | null;
   partners_prev: number | null;
   provinces_covered: number;
@@ -127,7 +126,10 @@ export interface TopPartner {
 
 export interface TopPartnersResponse {
   asOf: DataAsOf;
-  window_days: number;
+  from: string;
+  to: string;
+  /** Số tháng lịch của kỳ (1/3/12) BE trả kèm from/to. */
+  months: number;
   as_of: string;
   partners: TopPartner[];
 }
@@ -332,11 +334,13 @@ function qs(params: Record<string, string | number | undefined>): string {
 /** Snapshot KPI (views/places/partners/provinces). region/province thu */
 
 // Retry snapshot 1 lần sau 1s khi 503/429, lỗi khác ném ngay.
-export async function fetchSnapshot(
-  days?: number,
-  opts?: { region?: string; province?: string },
-): Promise<SnapshotResponse> {
-  const path = `/v1/snapshot${qs({ days, region: opts?.region, province: opts?.province })}`;
+export async function fetchSnapshot(params?: {
+  from?: string;
+  to?: string;
+  region?: string;
+  province?: string;
+}): Promise<SnapshotResponse> {
+  const path = `/v1/snapshot${qs({ ...params })}`;
   try {
     return await fetchData<SnapshotResponse>(path);
   } catch (err) {
@@ -388,12 +392,14 @@ export function fetchRegionBreakdown(params: {
 
 /** B3 — top đối tác hạ tầng (views mở cho mọi tầng từ 2026-12-07). */
 
-export function fetchTopPartners(
-  window_days?: number,
-  opts?: { region?: string; province?: string },
-): Promise<TopPartnersResponse> {
+export function fetchTopPartners(params?: {
+  from?: string;
+  to?: string;
+  region?: string;
+  province?: string;
+}): Promise<TopPartnersResponse> {
   return fetchData<TopPartnersResponse>(
-    `/v1/partners/top${qs({ window_days, region: opts?.region, province: opts?.province })}`,
+    `/v1/partners/top${qs({ ...params })}`,
   );
 }
 

@@ -7,8 +7,8 @@
 // - B3 (mục 12): Top đối tác hạ tầng.
 // Guest: views MỞ cho mọi tầng từ 2026-12-07 (tran đảo quyết định khóa
 // 2026-12-04 CHỈ với metric views): trend / miền / Top tỉnh (B4) /
-// top đối tác (B3) fetch + hiện cho guest như lead (clamp
-// 30 ngày phía server). Chỉ donut loại địa điểm (venue_type = lead)
+// top đối tác (B3) fetch + hiện cho guest như lead (guest tối đa
+// 3 tháng lịch phía server). Chỉ donut loại địa điểm (venue_type = lead)
 // vẫn LockedCard cho guest.
 
 "use client";
@@ -107,15 +107,15 @@ function RadarPanel({
   );
 }
 
-/** Số ngày trong cửa sổ from→to (để tính TB/ngày ở panel miền). */
-function windowDays(from: string, to: string): number {
-  const days =
+/** Số ngày trong khoảng from→to (chỉ để tính TB/ngày ở panel miền). */
+function rangeDayCount(from: string, to: string): number {
+  const count =
     Math.round(
       (new Date(`${to}T00:00:00Z`).getTime() -
         new Date(`${from}T00:00:00Z`).getTime()) /
         86400000,
     ) + 1;
-  return days > 0 ? days : 1;
+  return count > 0 ? count : 1;
 }
 
 export default function RadarPanels({
@@ -198,7 +198,7 @@ export default function RadarPanels({
         : null,
   }));
 
-  const regionDays = regionBd ? windowDays(regionBd.from, regionBd.to) : 30;
+  const regionDayCount = regionBd ? rangeDayCount(regionBd.from, regionBd.to) : 1;
   // Nhãn cột lấy từ API (data_labels) — không hardcode nhãn metric.
   const placesLabel =
     snapshot?.labels.places ??
@@ -420,7 +420,7 @@ export default function RadarPanels({
                 rows={regionBd.rows.map((r) => [
                   r.label,
                   formatNumber(r.value, locale),
-                  formatNumber(r.value / regionDays, locale, 1),
+                  formatNumber(r.value / regionDayCount, locale, 1),
                   formatNumber(r.places, locale),
                   formatNumber(r.provinces ?? 0, locale),
                   `${formatNumber(r.share_pct, locale, 1)}%`,

@@ -5,8 +5,8 @@
 // 2. Trung bình/ngày + /phút = dòng phụ của thẻ views
 //    (per_minute = per_day / 1440, BE tính sẵn — mục 10 không cần API);
 // 3. Địa điểm phủ sóng (places + places_prev);
-// 4. Đối tác hạ tầng (partners + partners_prev, null khi cửa sổ ≠
-//    30/90/365 → hiện "—");
+// 4. Đối tác hạ tầng (partners + partners_prev, null khi BE không có
+//    số distinct cho kỳ lịch → hiện "—");
 // 5. Số tỉnh phủ sóng (provinces_covered/provinces_total, vd "34/34").
 // Khi chưa tải xong thì hiện skeleton thay vì chữ "Đang tải...". Không
 // tương tác (pointer-events do DataDashboard tắt) để kéo/zoom bản đồ

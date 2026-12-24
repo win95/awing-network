@@ -81,8 +81,11 @@ export default function Page() {
 ```
 
 Trang tỉnh: `NetworkRegionDetail` nhận prop `slug`, bọc cùng `NetworkProvider` + `Suspense`.
-Deep link URL (`?province=`, `?culture=`, `?transport=`, `?view=`, `?days=`) module tự lo
-qua `useSearchParams` — host chỉ cần bọc `Suspense`.
+Deep link URL (`?province=`, `?culture=`, `?transport=`, `?view=`, `?months=`) module tự lo
+qua `useSearchParams` — host chỉ cần bọc `Suspense`. Kỳ thời gian là **tháng lịch**
+1/3/12: `?months=3` = từ ngày 1 của tháng cách đây 2 tháng tới hôm nay;
+`months=1` là mặc định nên param được bỏ qua. Module gửi BE `from`/`to` của kỳ
+(snapshot, provinces/top, partners/top) — không còn kỳ tính theo số ngày.
 
 Link nội bộ module mặc định trỏ `/{locale}/network` (+ `/regions/{slug}`, `/embed`);
 host mount ở path khác thì truyền `basePath="/duong-dan-cua-host"`.
@@ -118,13 +121,14 @@ server, ghi đè `x-forwarded-for` theo hop proxy tin cậy
 
 - Không cấp `getTier`: module tự suy `lead` nếu có lead token trong
   localStorage (khóa mặc định `awing_lead_token`, đổi bằng `leadTokenStorageKey`),
-  còn lại `guest`. Guest mở D7/D30, khóa D90/D365; lead mở tới 90 ngày,
-  account 365 ngày. Server vẫn enforce — FE chỉ ẩn/hiện, nội dung khóa không fetch.
+  còn lại `guest`. Guest mở kỳ 1/3 tháng, khóa 12 tháng; lead và account mở
+  tới 12 tháng. Server vẫn enforce — FE chỉ ẩn/hiện, nội dung khóa không fetch.
 - Host có đăng nhập riêng: cấp `getTier: () => Promise<"guest"|"lead"|"account">`.
   Muốn module đọc lại tier khi đăng nhập/đăng xuất giữa phiên, cấp thêm
   `authChangeEvent: "<ten-su-kien-window>"` và dispatch sự kiện đó khi đổi phiên.
 - `onLockedAction(source)`: host mở form lead của mình khi người dùng bấm nội
-  dung khóa (selector D90/D365, LockedCard). Không cấp thì nút khóa không phản ứng.
+  dung khóa (selector 12 tháng với source `data-months-12`, LockedCard).
+  Không cấp thì nút khóa không phản ứng.
 
 ## Dùng data-api ngoài trang Network
 
@@ -136,6 +140,10 @@ import { translateNetwork } from "@awing/network/i18n";
 
 `data-api` đọc config từ `NetworkProvider` gần nhất; ngoài provider dùng mặc
 định (`/api/data`, guest/lead theo lead token) — đủ cho dải số liệu trang chủ.
+`fetchSnapshot`/`fetchTopPartners` nhận `{ from, to, region, province }`
+(ngày ISO của kỳ tháng lịch); response snapshot trả `from`/`to`, partners/top
+trả thêm `months`. Filter state là `months` (1/3/12), selector là
+`MonthWindowSelector`, hằng tầng là `TIER_MAX_MONTHS`.
 
 ## Exports
 

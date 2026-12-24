@@ -1,8 +1,8 @@
 // Bộ lọc chung cho trang Data (FE 56): thời gian / khu vực / loại địa
 // điểm / tỉnh — đồng bộ URL (router.replace), copy URL mở lại đúng view.
-// Danh sách lựa chọn lấy từ /v1/meta (DỮ LIỆU, không hardcode); khoảng
-// ngày theo tầng (guest 7/30, lead +90, account +365) — server clamp
-// nếu URL vượt tầng, trang hiện note clamped.
+// Danh sách lựa chọn lấy từ /v1/meta (DỮ LIỆU, không hardcode); kỳ
+// tháng lịch 1/3/12 theo tầng (guest tối đa 3, lead/account 12) —
+// server clamp nếu URL vượt tầng, trang hiện note clamped.
 
 "use client";
 
@@ -13,14 +13,15 @@ import {
   isCultureType,
   isTransportType,
   TRANSPORT_TYPES,
-  TIER_MAX_DAYS,
+  TIER_MAX_MONTHS,
 } from "../lib/data-api";
 import { useOpenLead } from "../context";
 import { useLocale } from "../context";
 import { LockIcon } from "./LockedCard";
 
 export interface DataFilterValues {
-  days: number;
+  /** Kỳ tháng lịch: 1 | 3 | 12 (mặc định 1). */
+  months: number;
   region: string;
   venue_type: string;
   province: string;
@@ -31,7 +32,7 @@ export interface DataFilterValues {
   transport_type: string;
 }
 
-const DAY_OPTIONS = [7, 30, 90, 365];
+const MONTH_OPTIONS = [1, 3, 12];
 
 /** Nhãn i18n cho 5 slug loại hình văn hóa (dùng chung TopBar, Map,
     DetailPanel — một chỗ duy nhất map slug → key dịch). `as const` để
@@ -51,28 +52,27 @@ export const TRANSPORT_TYPE_LABEL_KEYS = {
   metro_station: "data.transportType.metro_station",
   bus_rest: "data.transportType.bus_rest",
 } as const;
-const DAY_LABEL_KEYS = {
-  7: "data.filterDays7",
-  30: "data.filterDays30",
-  90: "data.filterDays90",
-  365: "data.filterDays365",
+const MONTH_LABEL_KEYS = {
+  1: "data.filterMonths1",
+  3: "data.filterMonths3",
+  12: "data.filterMonths12",
 } as const;
 
-/** Selector khung D7/D30/D90/D365; mốc vượt tier hiện khóa, bấm mở form lead. */
-export function DayWindowSelector({
+/** Selector kỳ 1/3/12 tháng lịch; mốc vượt tier hiện khóa, bấm mở form lead. */
+export function MonthWindowSelector({
   tier,
-  days,
+  months,
   onChange,
   dark,
 }: {
   tier: DataTier;
-  days: number;
-  onChange: (days: number) => void;
+  months: number;
+  onChange: (months: number) => void;
   dark?: boolean;
 }) {
   const { t } = useLocale();
   const openLead = useOpenLead();
-  const maxDays = TIER_MAX_DAYS[tier];
+  const maxMonths = TIER_MAX_MONTHS[tier];
   return (
     <div
       role="group"
@@ -81,20 +81,20 @@ export function DayWindowSelector({
         dark ? "border-neutral-700 bg-neutral-900" : "border-gray-300 bg-white"
       }`}
     >
-      {DAY_OPTIONS.map((d) => {
-        const locked = d > maxDays;
-        const active = days === d && !locked;
-        const windowLabel = `D${d}`;
-        const description = `${windowLabel} — ${t(DAY_LABEL_KEYS[d as keyof typeof DAY_LABEL_KEYS])}${locked ? ` (${t("data.locked")})` : ""}`;
+      {MONTH_OPTIONS.map((m) => {
+        const locked = m > maxMonths;
+        const active = months === m && !locked;
+        const label = t(MONTH_LABEL_KEYS[m as keyof typeof MONTH_LABEL_KEYS]);
+        const description = `${label}${locked ? ` (${t("data.locked")})` : ""}`;
         return (
           <button
-            key={d}
+            key={m}
             type="button"
             aria-pressed={active}
             aria-label={description}
             title={locked ? `${description}. ${t("data.unlockCta")}` : description}
             onClick={() =>
-              locked ? openLead(`data-window-${d}`) : onChange(d)
+              locked ? openLead(`data-months-${m}`) : onChange(m)
             }
             className={`flex items-center gap-1 px-2 py-1.5 text-xs whitespace-nowrap ${
               active
@@ -111,7 +111,7 @@ export function DayWindowSelector({
             }`}
           >
             {locked ? <LockIcon className="h-3 w-3" /> : null}
-            {windowLabel}
+            {label}
           </button>
         );
       })}
@@ -123,14 +123,14 @@ export function parseFilterValues(
   search: URLSearchParams,
   tier: DataTier,
 ): DataFilterValues {
-  const maxDays = TIER_MAX_DAYS[tier];
-  const rawDays = Number(search.get("days") ?? "");
-  const days =
-    DAY_OPTIONS.includes(rawDays) && rawDays <= maxDays
-      ? rawDays
-      : Math.min(30, maxDays);
+  const maxMonths = TIER_MAX_MONTHS[tier];
+  const rawMonths = Number(search.get("months") ?? "");
+  const months =
+    MONTH_OPTIONS.includes(rawMonths) && rawMonths <= maxMonths
+      ? rawMonths
+      : 1;
   return {
-    days,
+    months,
     region: search.get("region") ?? "",
     // Lọc theo loại địa điểm cùng quyền với breakdown by=venue_type (lead
     // trở lên) — BE trả 403 cho khách, nên khách bỏ qua ?venue_type=.
@@ -147,10 +147,10 @@ export function parseFilterValues(
   };
 }
 
-/** Query string đồng bộ với URL /data và /data/embed (?days=&region=&venue_type=&province=&culture_type=&transport_type=). */
+/** Query string đồng bộ URL /data và /data/embed (?months=&region=&venue_type=&province=&culture_type=&transport_type=; months=1 là mặc định nên bỏ qua). */
 export function filterSearchParams(values: DataFilterValues): string {
   const next = new URLSearchParams();
-  if (values.days !== 30) next.set("days", String(values.days));
+  if (values.months !== 1) next.set("months", String(values.months));
   if (values.region) next.set("region", values.region);
   if (values.venue_type) next.set("venue_type", values.venue_type);
   if (values.province) next.set("province", values.province);
@@ -159,13 +159,19 @@ export function filterSearchParams(values: DataFilterValues): string {
   return next.toString();
 }
 
-/** Chuỗi truy vấn cho filter (dùng khi gọi API: from/to tính từ days). */
+/** Khoảng ngày của kỳ tháng lịch: from = ngày 1 của tháng cách đây
+    months-1 tháng, to = hôm nay (UTC, khớp cách cắt ISO hiện tại). */
 export function filterQuery(values: DataFilterValues): {
   from: string;
   to: string;
 } {
-  const to = new Date();
-  const from = new Date(to.getTime() - (values.days - 1) * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const to = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+  const from = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (values.months - 1), 1),
+  );
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   return { from: iso(from), to: iso(to) };
 }
@@ -215,8 +221,9 @@ export default function DataFilters({
     ) {
       merged.province = "";
     }
-    if (merged.days !== 30) next.set("days", String(merged.days));
-    else next.delete("days");
+    next.delete("days");
+    if (merged.months !== 1) next.set("months", String(merged.months));
+    else next.delete("months");
     if (merged.region) next.set("region", merged.region);
     else next.delete("region");
     if (merged.venue_type) next.set("venue_type", merged.venue_type);
@@ -244,10 +251,10 @@ export default function DataFilters({
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex flex-col gap-1 text-xs font-medium text-gray-600">
         {t("data.filterTime")}
-        <DayWindowSelector
+        <MonthWindowSelector
           tier={tier}
-          days={values.days}
-          onChange={(days) => set({ days })}
+          months={values.months}
+          onChange={(months) => set({ months })}
         />
       </div>
       <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
@@ -330,10 +337,10 @@ export default function DataFilters({
           ))}
         </select>
       </label>
-      {(values.region || values.venue_type || values.province || values.culture_type || values.transport_type || values.days !== 30) && (
+      {(values.region || values.venue_type || values.province || values.culture_type || values.transport_type || values.months !== 1) && (
         <button
           type="button"
-          onClick={() => set({ days: 30, region: "", venue_type: "", province: "", culture_type: "", transport_type: "" })}
+          onClick={() => set({ months: 1, region: "", venue_type: "", province: "", culture_type: "", transport_type: "" })}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
         >
           {t("data.filterReset")}

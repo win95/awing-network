@@ -228,7 +228,7 @@ export default function DataDashboard() {
   const { from, to } = useMemo(() => filterQuery(filters), [filters]);
 
   // Đổi filter thì xóa số cửa sổ cũ trong render, không hiện số cũ dưới nhãn mới.
-  const filterKey = `${filters.days}|${filters.region}|${filters.province}|${filters.venue_type}|${from}|${to}`;
+  const filterKey = `${filters.months}|${filters.region}|${filters.province}|${filters.venue_type}|${from}|${to}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
@@ -300,12 +300,11 @@ export default function DataDashboard() {
     (async () => {
       try {
         const granularity =
-          filters.days <= 30 ? "day" : filters.days <= 90 ? "week" : "month";
-        // B3 chỉ có 3 cửa sổ đã sync (30/90/365) — map days của filter về cửa sổ gần nhất.
-        const partnerWindow =
-          filters.days <= 30 ? 30 : filters.days <= 90 ? 90 : 365;
-        // Snapshot/B3/B4 theo filter region/province (2026-12-08): snapshot + B4 thu hẹp thật theo tỉnh; B3 thu hẹp theo region/province như snapshot/B4 (BE cộng vie
-        const snap = await fetchSnapshot(filters.days, {
+          filters.months <= 1 ? "day" : filters.months <= 3 ? "week" : "month";
+        // Snapshot/B3/B4 cùng kỳ lịch from/to + thu hẹp region/province.
+        const snap = await fetchSnapshot({
+          from,
+          to,
           region: filters.region,
           province: filters.province,
         });
@@ -322,7 +321,9 @@ export default function DataDashboard() {
             region: filters.region,
             province: filters.province,
           }),
-          fetchTopPartners(partnerWindow, {
+          fetchTopPartners({
+            from,
+            to,
             region: filters.region,
             province: filters.province,
           }),
@@ -416,7 +417,7 @@ export default function DataDashboard() {
     tierResolved,
     tier,
     locale,
-    filters.days,
+    filters.months,
     filters.region,
     filters.venue_type,
     filters.province,
@@ -425,7 +426,7 @@ export default function DataDashboard() {
   ]);
 
   // Culture Points: chỉ khi layer bật (không fetch
-  // khi layer tắt). Không phụ thuộc days/view: endpoint không có cửa sổ
+  // khi layer tắt). Không phụ thuộc months/view: endpoint không có kỳ
   // thời gian; region/province/culture_type thu hẹp theo filter. Mở cho
   // guest nên không gating theo tier. Không xóa points cũ trong effect:
   // dữ liệu chỉ hiện qua shownCulturePoints (rỗng khi layer tắt).
@@ -752,9 +753,14 @@ export default function DataDashboard() {
   const onFilterChange = useCallback(
     (patch: Partial<DataFilterValues>) => {
       // Chỉ đụng tới key có trong patch — key không có giữ nguyên trên URL
-      // (đổi số ngày không được xóa region/venue_type/province và ngược lại).
-      const next: Record<string, string | null> = {};
-      if ("days" in patch) next.days = patch.days != null ? String(patch.days) : null;
+      // (đổi kỳ tháng không được xóa region/venue_type/province và ngược lại).
+      // months=1 là mặc định nên bỏ param; param kỳ cũ bị xóa, không đọc lại.
+      const next: Record<string, string | null> = { days: null };
+      if ("months" in patch)
+        next.months =
+          patch.months != null && patch.months !== 1
+            ? String(patch.months)
+            : null;
       if ("venue_type" in patch) next.venue_type = patch.venue_type ?? null;
       if ("culture_type" in patch)
         next.culture_type = patch.culture_type ?? null;
